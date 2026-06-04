@@ -1,1 +1,226 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teamaway Scores</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f5f5f5; color: #111; }
+  .container { max-width: 600px; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 1rem; text-align: center; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 1.5rem; }
+  .tab { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 8px; background: #fff; cursor: pointer; font-size: 14px; color: #555; }
+  .tab.active { background: #185FA5; color: #fff; border-color: #185FA5; font-weight: 600; }
+  .section { display: none; }
+  .section.active { display: block; }
+  .card { background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  label { font-size: 13px; color: #666; display: block; margin-bottom: 6px; }
+  input, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; background: #fff; color: #111; }
+  .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 28px; }
+  .tag { display: flex; align-items: center; gap: 6px; background: #f0f0f0; border-radius: 20px; padding: 4px 12px; font-size: 13px; }
+  .tag button { background: none; border: none; cursor: pointer; color: #888; font-size: 16px; }
+  .row-input { display: flex; gap: 8px; margin-top: 10px; }
+  .icon-btn { width: 42px; height: 42px; border: 1px solid #ddd; border-radius: 8px; background: #fff; cursor: pointer; font-size: 22px; flex-shrink: 0; }
+  .team-score-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; margin-bottom: 10px; }
+  .team-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+  .team-label { flex: 1; font-size: 16px; font-weight: 500; }
+  .score-controls { display: flex; align-items: center; gap: 10px; }
+  .score-btn { width: 40px; height: 40px; border: 1px solid #ddd; border-radius: 8px; background: #fff; cursor: pointer; font-size: 22px; display: flex; align-items: center; justify-content: center; }
+  .score-val { width: 36px; text-align: center; font-size: 20px; font-weight: 600; }
+  .save-btn { width: 100%; padding: 14px; margin-top: 1rem; border-radius: 10px; border: none; background: #185FA5; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .save-btn:active { background: #0C447C; }
+  .confirm { text-align: center; color: #0F6E56; font-size: 14px; margin-top: 8px; height: 20px; }
+  .lb-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; margin-bottom: 8px; }
+  .lb-rank { font-size: 22px; width: 30px; text-align: center; }
+  .lb-name { flex: 1; font-size: 16px; font-weight: 500; }
+  .lb-pts { font-size: 20px; font-weight: 700; color: #185FA5; }
+  .bar-row { margin-bottom: 14px; }
+  .bar-header { display: flex; justify-content: space-between; font-size: 13px; color: #666; margin-bottom: 5px; }
+  .bar-track { background: #eee; border-radius: 4px; height: 12px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: #888; font-weight: 400; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  td { padding: 6px 8px; border-bottom: 1px solid #eee; }
+  .empty { text-align: center; color: #aaa; padding: 2rem 0; font-size: 14px; }
+  .dot-green { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #0F6E56; margin-right: 6px; }
+  .sync-label { font-size: 12px; color: #0F6E56; text-align: right; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🏆 Teamaway Scores</h1>
+  <p class="sync-label"><span class="dot-green"></span>Synchronisé en temps réel</p>
 
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('setup')">⚙️ Config</button>
+    <button class="tab" onclick="switchTab('entry')">✏️ Saisie</button>
+    <button class="tab" onclick="switchTab('board')">📊 Tableau</button>
+  </div>
+
+  <div id="tab-setup" class="section active">
+    <div class="card">
+      <label>Équipes</label>
+      <div id="team-tags" class="tag-list"></div>
+      <div class="row-input">
+        <input type="text" id="team-input" placeholder="Nom d'équipe" onkeydown="if(event.key==='Enter')addTeam()">
+        <button class="icon-btn" onclick="addTeam()">+</button>
+      </div>
+    </div>
+    <div class="card">
+      <label>Activités</label>
+      <div id="act-tags" class="tag-list"></div>
+      <div class="row-input">
+        <input type="text" id="act-input" placeholder="Nom d'activité" onkeydown="if(event.key==='Enter')addActivity()">
+        <button class="icon-btn" onclick="addActivity()">+</button>
+      </div>
+    </div>
+    <div class="card" style="text-align:center">
+      <p style="font-size:13px;color:#888;margin-bottom:12px">Une fois configuré, partagez le lien de cette page aux superviseurs. Ils ouvrent <strong>Saisie</strong> sur leur téléphone.</p>
+      <button class="save-btn" style="max-width:260px;display:inline-block" onclick="switchTab('entry')">Aller à la saisie →</button>
+    </div>
+  </div>
+
+  <div id="tab-entry" class="section">
+    <div class="card" style="margin-bottom:1rem">
+      <label>Activité en cours</label>
+      <select id="entry-activity" onchange="renderScoreRows()"></select>
+    </div>
+    <div id="score-rows"></div>
+    <button class="save-btn" onclick="saveScores()">Enregistrer les scores</button>
+    <p id="confirm" class="confirm"></p>
+  </div>
+
+  <div id="tab-board" class="section">
+    <div id="board-content"></div>
+  </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDEMO-REMPLACEZ-PAR-VOTRE-CLE",
+  authDomain: "VOTRE-PROJET.firebaseapp.com",
+  databaseURL: "https://VOTRE-PROJET-default-rtdb.firebaseio.com",
+  projectId: "VOTRE-PROJET",
+  storageBucket: "VOTRE-PROJET.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:0000000000000000"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const COLORS = ['#185FA5','#0F6E56','#993C1D','#993556','#534AB7','#3B6D11','#BA7517','#A32D2D'];
+const MEDALS = ['🥇','🥈','🥉'];
+let state = { teams: [], activities: [], scores: {} };
+
+db.ref('teamaway').on('value', snap => {
+  const data = snap.val();
+  if (data) {
+    state.teams = data.teams || [];
+    state.activities = data.activities || [];
+    state.scores = data.scores || {};
+  }
+  renderAll();
+});
+
+function save() { db.ref('teamaway').set(state); }
+
+function addTeam() {
+  const v = document.getElementById('team-input').value.trim();
+  if (v && !state.teams.includes(v)) { state.teams.push(v); save(); document.getElementById('team-input').value = ''; }
+}
+function removeTeam(i) { state.teams.splice(i, 1); save(); }
+function addActivity() {
+  const v = document.getElementById('act-input').value.trim();
+  if (v && !state.activities.includes(v)) { state.activities.push(v); save(); document.getElementById('act-input').value = ''; }
+}
+function removeActivity(i) { state.activities.splice(i, 1); save(); }
+
+function renderAll() {
+  renderTags();
+  renderActivitySelect();
+  renderScoreRows();
+  renderBoard();
+}
+
+function renderTags() {
+  document.getElementById('team-tags').innerHTML = state.teams.map((t,i) =>
+    `<span class="tag"><span style="width:10px;height:10px;border-radius:50%;background:${COLORS[i%8]};display:inline-block"></span>${t}<button onclick="removeTeam(${i})">×</button></span>`).join('');
+  document.getElementById('act-tags').innerHTML = state.activities.map((a,i) =>
+    `<span class="tag">${a}<button onclick="removeActivity(${i})">×</button></span>`).join('');
+}
+
+function renderActivitySelect() {
+  const sel = document.getElementById('entry-activity');
+  const cur = sel.value;
+  sel.innerHTML = state.activities.map(a => `<option value="${a}">${a}</option>`).join('');
+  if (state.activities.includes(cur)) sel.value = cur;
+}
+
+function renderScoreRows() {
+  const act = document.getElementById('entry-activity').value;
+  const c = document.getElementById('score-rows');
+  if (!act || !state.teams.length) { c.innerHTML = '<p class="empty">Configurez équipes et activités d\'abord.</p>'; return; }
+  c.innerHTML = state.teams.map((t,i) => {
+    const pts = (state.scores[act] && state.scores[act][t]) || 0;
+    return `<div class="team-score-row">
+      <div class="team-dot" style="background:${COLORS[i%8]}"></div>
+      <span class="team-label">${t}</span>
+      <div class="score-controls">
+        <button class="score-btn" onclick="adjustScore('${act}','${t}',-1)">−</button>
+        <span class="score-val" id="sv-${i}">${pts}</span>
+        <button class="score-btn" onclick="adjustScore('${act}','${t}',1)">+</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function adjustScore(act, team, delta) {
+  if (!state.scores[act]) state.scores[act] = {};
+  const cur = state.scores[act][team] || 0;
+  state.scores[act][team] = Math.max(0, cur + delta);
+  save();
+}
+
+function saveScores() {
+  save();
+  const c = document.getElementById('confirm');
+  c.textContent = '✓ Scores enregistrés !';
+  setTimeout(() => c.textContent = '', 2500);
+}
+
+function renderBoard() {
+  const c = document.getElementById('board-content');
+  if (!state.teams.length) { c.innerHTML = '<p class="empty">Aucune équipe configurée.</p>'; return; }
+  const totals = state.teams.map((t,i) => {
+    let total = 0;
+    state.activities.forEach(a => { total += (state.scores[a] && state.scores[a][t]) || 0; });
+    return { name: t, total, color: COLORS[i%8] };
+  }).sort((a,b) => b.total - a.total);
+  const max = totals[0]?.total || 1;
+
+  let html = totals.map((t,i) => `
+    <div class="lb-row" style="${i===0?'border-color:#EF9F27':i===1?'border-color:#B4B2A9':i===2?'border-color:#D85A30':''}">
+      <span class="lb-rank">${i<3?MEDALS[i]:'#'+(i+1)}</span>
+      <div class="team-dot" style="background:${t.color}"></div>
+      <span class="lb-name">${t.name}</span>
+      <span class="lb-pts">${t.total} pts</span>
+    </div>`).join('');
+
+  html += '<div class="card" style="margin-top:1rem">';
+  totals.forEach(t => {
+    const pct = Math.round((t.total / max) * 100);
+    html += `<div class="bar-row">
+      <div class="bar-header"><span>${t.name}</span><span>${t.total} pts</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${t.color}"></div></div>
+    </div>`;
+  });
+  html += '</div>';
+
+  if (state.activities.length) {
+    html += '<div class="card"><table><thead><tr><th>Activité</th>' + state.teams.map(t=>`<th>${t}</th>`).join('') + '</tr></thead><tbody>';
+    state.activities.forEach(a => {
+      html += `<tr><td><strong>${a}</strong></td>${state.teams.map(t=>`<td>${(s
